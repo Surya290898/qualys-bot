@@ -1,20 +1,10 @@
 import streamlit as st
 import pandas as pd
 from rapidfuzz import process
-import subprocess
 
 # Load dataset
 df = pd.read_csv("qualys_data.csv")
 qid_lookup = {str(row.QID): row for _, row in df.iterrows()}
-
-# Function to query Ollama
-def ask_ollama(prompt, model="phi3"):
-    result = subprocess.run(
-        ["ollama", "run", model],
-        input=prompt.encode("utf-8"),
-        capture_output=True
-    )
-    return result.stdout.decode("utf-8")
 
 # Streamlit UI
 st.set_page_config(page_title="Qualys BOT", layout="centered")
@@ -29,7 +19,7 @@ for msg in st.session_state.messages:
     st.chat_message(msg["role"]).write(msg["content"])
 
 # Input box
-user_input = st.chat_input("Enter QID or Title of the vulnerability, or ask me anything")
+user_input = st.chat_input("Enter QID or Title of the vulnerability")
 
 if user_input:
     # Save user message
@@ -38,7 +28,7 @@ if user_input:
 
     response = None
 
-    # Check if input is QID
+    # 1️⃣ Check if input is a numeric QID
     if user_input.isdigit() and user_input in qid_lookup:
         row = qid_lookup[user_input]
         response = (
@@ -50,10 +40,11 @@ if user_input:
             f"**Solution:** {row['Solution']}\n\n"
             "What else can I do for you?"
         )
+
     else:
-        # Try fuzzy match on Title
+        # 2️⃣ Fuzzy match on Title
         match = process.extractOne(user_input, df["Title"])
-        if match and match[1] > 80:
+        if match and match[1] > 80:   # confidence threshold
             idx = match[2]
             row = df.iloc[idx]
             response = (
@@ -66,9 +57,9 @@ if user_input:
                 "What else can I do for you?"
             )
         else:
-            # If not a vulnerability, ask Ollama (Phi-3)
-            response = ask_ollama(user_input, model="phi3")
+            # 3️⃣ No match found
+            response = "❌ No matching QID or Title found. Please try again."
 
-    # Save assistant response
+    # Save assistant message
     st.session_state.messages.append({"role": "assistant", "content": response})
     st.chat_message("assistant").write(response)
